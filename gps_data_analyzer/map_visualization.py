@@ -1,63 +1,101 @@
 import folium
-import numpy as np
-import matplotlib
-import matplotlib.cm as cm
+import pandas as pd
 from folium.plugins import HeatMap
+import branca.colormap as bcm
 
-def add_stop_heatmap(df, map_obj):
-    """
-    Add a heatmap layer showing where the vehicle stopped or slowed significantly.
-    """
-    stop_points = df[df["speed_m_s"] < 0.5][["lat", "lon"]]
-    if not stop_points.empty:
-        HeatMap(stop_points.values.tolist(),
-                radius=10, blur=15, min_opacity=0.5,
-                name="Stop Density").add_to(map_obj)
 
-def plot_on_real_map(df, output_path="data/gps_map.html"):
+def add_stop_heatmap(df: pd.DataFrame, m: folium.Map):
     """
-    Plots the GPS path on a real-world OpenStreetMap background.
-    The path is color-coded by speed (blue=slow, red=fast),
-    and includes a heatmap of stop locations.
+    Add a heatmap layer for locations where speed < 2 km/h (basically standing still).
     """
-    # Initialize map centered on average coordinates
+    stops = df[df["speed_m_s"] * 3.6 < 2][["lat", "lon"]]
+    if not stops.empty:
+        HeatMap(
+            stops.values.tolist(),
+            radius=10,
+            blur=20,
+            min_opacity=0.35,
+            name="Standstill Heatmap",
+        ).add_to(m)
+
+
+def plot_on_real_map(df: pd.DataFrame, output_path="gps_map.html"):
+    """
+    Plot GPS trajectory on OpenStreetMap using Google Maps–style traffic colors:
+
+      - Green: fast / free-flow
+      - Yellow: medium
+      - Orange: slower
+      - Red: heavy traffic
+      - Dark red: very slow / stop & go
+    """
+    if df.empty:
+        print("⚠️ Cannot generate map: dataframe is empty.")
+        return
+
+    # Center map on the mean coordinate
     m = folium.Map(
         location=[df["lat"].mean(), df["lon"].mean()],
-        zoom_start=14,
-        tiles="OpenStreetMap"
+        zoom_start=13,
+        tiles="OpenStreetMap",
     )
 
-    # Normalize speeds for color mapping
-    speeds = df["speed_m_s"] * 3.6  # convert to km/h
-    norm = matplotlib.colors.Normalize(vmin=speeds.min(), vmax=speeds.max())
-    cmap = cm.get_cmap("plasma")
+    # Speed in km/h
+    speeds_kmh = df["speed_m_s"] * 3.6
+
+    # Reasonable range for city/highway mix
+    vmin = 0
+    vmax = 60  # you can change to 60 if you prefer
+
+    # IMPORTANT: low value (vmin) = dark red, high value (vmax) = green
+    color_scale = bcm.LinearColormap(
+        colors=[
+            "#b30000",  # dark red  (very slow)
+            "#ff3300",  # red       (slow)
+            "#ff9900",  # orange    (moderate)
+            "#ffff00",  # yellow    (okay)
+            "#00b300",  # green     (fast / free-flow)
+        ],
+        vmin=vmin,
+        vmax=vmax,
+    )
+    color_scale.caption = "Speed (km/h) — Google Traffic Style"
 
     # Draw color-coded route
     for i in range(1, len(df)):
         p1 = [df.iloc[i - 1]["lat"], df.iloc[i - 1]["lon"]]
         p2 = [df.iloc[i]["lat"], df.iloc[i]["lon"]]
-        color = matplotlib.colors.to_hex(cmap(norm(speeds.iloc[i])))
-        folium.PolyLine([p1, p2], color=color, weight=5, opacity=0.8).add_to(m)
 
-    # Add start and end markers
+        s = float(speeds_kmh.iloc[i])
+        s_clipped = max(vmin, min(vmax, s))  # clamp into [vmin, vmax]
+        color = color_scale(s_clipped)
+
+        folium.PolyLine(
+            [p1, p2],
+            color=color,
+            weight=6,
+            opacity=0.95,
+        ).add_to(m)
+
+    # Start/End markers
     folium.Marker(
         [df.iloc[0]["lat"], df.iloc[0]["lon"]],
         tooltip="Start",
-        icon=folium.Icon(color="green")
+        icon=folium.Icon(color="green"),
     ).add_to(m)
 
     folium.Marker(
         [df.iloc[-1]["lat"], df.iloc[-1]["lon"]],
         tooltip="End",
-        icon=folium.Icon(color="red")
+        icon=folium.Icon(color="red"),
     ).add_to(m)
 
-    # Add stop density heatmap
+    # Standstill heatmap (optional layer)
     add_stop_heatmap(df, m)
 
-    # Add layer control (to toggle heatmap)
+    # Legend + layer control
+    color_scale.add_to(m)
     folium.LayerControl().add_to(m)
 
-    # Save map
     m.save(output_path)
-    print(f"✅ Interactive map saved to {output_path}")
+    print(f"✅ Traffic-style map saved to {output_path}")
