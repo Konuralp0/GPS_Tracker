@@ -132,3 +132,45 @@ def plot_speed_bands(df: pd.DataFrame):
     plt.grid(True, axis="y", alpha=0.3)
     plt.tight_layout()
     plt.show()
+def plot_gps_signal(df: pd.DataFrame):
+    """
+    Visualize GPS signal stability over time (0 = bad, 1 = good).
+    """
+    if not _check_df(df, ["timestamp", "gps_signal"]):
+        return
+
+    plt.figure(figsize=(10, 4))
+    plt.plot(df["timestamp"], df["gps_signal"], color="purple")
+    plt.ylim(0, 1)
+    plt.xlabel("Time")
+    plt.ylabel("GPS Signal Quality (0–1)")
+    plt.title("GPS Signal Stability Over Time")
+    plt.grid(True)
+    plt.tight_layout()
+    plt.show()
+
+def plot_raw_coordinates(df: pd.DataFrame):
+    """
+    Simple raw GPS coordinate plot.
+    No speed, no colors, no nothing — just lat/lon.
+    Useful for comparing the GPS geometry with the map.
+    """
+    if not _check_df(df, ["lat", "lon"]):
+        return
+
+    plt.figure(figsize=(6, 8))
+    plt.scatter(
+        df["lon"],
+        df["lat"],
+        s=6,
+        color="black",
+        alpha=0.7,
+    )
+    plt.xlabel("Longitude")
+    plt.ylabel("Latitude")
+    plt.title("Raw GPS Coordinate Plot")
+    ax = plt.gca()
+    ax.set_aspect("equal", "box")   # ensures no distortion
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
+    plt.show()

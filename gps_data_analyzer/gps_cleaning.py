@@ -49,10 +49,50 @@ def compute_features(df: pd.DataFrame) -> pd.DataFrame:
 
     df["cumulative_distance_m"] = df["distance_m"].cumsum()
 
+    # --- GPS Signal Stability -------------------------------------------
+    # Jitter = deviation from rolling 10-second median movement
+    df["movement_m"] = df["distance_m"].fillna(0)
+
+    # 10-sec rolling median
+    roll = df["movement_m"].rolling(window=10, min_periods=1).median()
+
+    df["gps_jitter"] = abs(df["movement_m"] - roll)
+
+    # Normalize to [0,1] using max jitter
+    max_j = df["gps_jitter"].max()
+    if max_j > 0:
+        df["gps_signal"] = 1 - (df["gps_jitter"] / max_j)
+    else:
+        df["gps_signal"] = 1.0  # perfect signal
+
+
     return df.drop(columns=["prev_lat", "prev_lon", "prev_time"])
 
-
 def remove_outliers(df: pd.DataFrame) -> pd.DataFrame:
-    # no dropping, just computing
+    """
+    Removes only *true* GPS errors:
+      - jumps > 200 meters between points (urban GPS spikes)
+      - speeds > 150 km/h (impossible in this dataset)
+    Everything else is preserved.
+    """
+
     df = compute_features(df)
-    return df.reset_index(drop=True)
+
+    # Urban GPS rarely jumps > 200 meters in 1 sec
+    max_jump_m = 200
+
+    # City driving rarely exceeds 120 km/h
+    max_speed_m_s = 150 / 3.6
+
+    mask = (
+        (df["distance_m"] <= max_jump_m) &
+        (df["speed_m_s"] <= max_speed_m_s)
+    )
+
+    cleaned = df[mask].copy()
+
+    # Recompute distances & speeds after dropping
+    cleaned = compute_features(cleaned)
+
+    return cleaned.reset_index(drop=True)
+

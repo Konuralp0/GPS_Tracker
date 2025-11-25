@@ -10,6 +10,8 @@ from visualization import (
     plot_speed_histogram,
     plot_cumulative_distance,
     plot_speed_bands,
+    plot_gps_signal,
+    plot_raw_coordinates
 )
 
 from map_visualization import plot_on_real_map
@@ -59,46 +61,16 @@ def main():
         return
 
     # 9. Visualizations
-    # 8. Visualizations (data-science friendly)
     plot_speed_over_time(df, window_s=30)
     plot_speed_histogram(df)
     plot_cumulative_distance(df)
     plot_speed_bands(df)
-
+    plot_gps_signal(df)
+    plot_raw_coordinates(df)
 
     plot_on_real_map(df, output_path="gps_map.html")
 
-    # 10. Additional analyses
 
-    # a) Speed vs distance
-    plt.figure()
-    plt.scatter(
-        df["cumulative_distance_m"] / 1000,
-        df["speed_m_s"] * 3.6,
-        alpha=0.6,
-    )
-    plt.xlabel("Distance traveled (km)")
-    plt.ylabel("Speed (km/h)")
-    plt.title("Speed vs Distance")
-    plt.grid(True)
-    plt.tight_layout()
-    plt.show()
-
-    # b) Speed vs time of day
-    df["hour"] = df["timestamp"].dt.hour + df["timestamp"].dt.minute / 60
-    plt.figure()
-    plt.scatter(
-        df["hour"],
-        df["speed_m_s"] * 3.6,
-        alpha=0.6,
-        color="tab:orange",
-    )
-    plt.xlabel("Time of day (hour)")
-    plt.ylabel("Speed (km/h)")
-    plt.title("Speed Throughout the Day")
-    plt.grid(True)
-    plt.tight_layout()
-    plt.show()
 
 
 if __name__ == "__main__":
